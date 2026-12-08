@@ -2912,7 +2912,6 @@
                                             <span class="font-extrabold text-sm text-cream-text">${escapeHtml(r.ingredientName)}</span>
                                             <span class="text-[10px] font-bold text-cream-muted bg-cream-bg px-2 py-0.5 rounded-full border border-cream-border">第 ${r.historyIndex + 1} 次</span>
                                             <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${badge.cls}">${badge.text}</span>
-                                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${badge.cls}">${badge.text}</span>
                                             ${r.preference && PREF_META[r.preference] ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${PREF_META[r.preference].badge}">${PREF_META[r.preference].emoji} ${PREF_META[r.preference].label}</span>` : ''}
                                         </div>
                                         <div class="text-xs text-cream-muted font-bold">
@@ -3127,9 +3126,14 @@
                                     </div>
                                     <p class="text-xs text-cream-muted font-bold mt-1">📅 ${dateText}</p>
                                 </div>
-                                <button onclick="event.stopPropagation(); deleteTravelRecord('${t.id}')"
-                                        class="text-xs text-rose-500 hover:bg-rose-50 px-2 py-1 rounded-lg border border-transparent hover:border-rose-200 font-bold"
-                                        title="刪除旅遊紀錄">🗑️</button>
+                                <div class="flex items-center gap-1 shrink-0">
+                                    <button type="button" onclick="event.stopPropagation(); duplicateTravelRecord('${t.id}')"
+                                            class="text-xs text-cream-primary hover:bg-cream-secondary/40 px-2 py-1 rounded-lg border border-transparent hover:border-cream-border font-bold"
+                                            title="複製此旅程清單開新旅行">📋</button>
+                                    <button type="button" onclick="event.stopPropagation(); deleteTravelRecord('${t.id}')"
+                                            class="text-xs text-rose-500 hover:bg-rose-50 px-2 py-1 rounded-lg border border-transparent hover:border-rose-200 font-bold"
+                                            title="刪除旅遊紀錄">🗑️</button>
+                                </div>
                             </div>
                             ${photoThumbsHtml}
                             ${notePreviewHtml}
@@ -3481,9 +3485,9 @@
             const files = Array.from(event.target.files || []);
             if (files.length === 0) return;
 
-            const remain = 3 - travel.photos.length;
+            const remain = MAX_TRAVEL_PHOTOS - travel.photos.length;
             if (remain <= 0) {
-                showToast('⚠️ 每筆旅行紀錄最多只能上傳 ${MAX_TRAVEL_PHOTOS} 張照片喔！');
+                showToast(`⚠️ 每筆旅行紀錄最多只能上傳 ${MAX_TRAVEL_PHOTOS} 張照片喔！`);
                 return;
             }
 
@@ -3689,6 +3693,43 @@
             saveState();
             showToast('🗑️ 已刪除旅遊紀錄');
             renderView('travel');
+        }
+
+        function duplicateTravelRecord(travelId) {
+            const source = state.travels.find(t => t.id === travelId);
+            if (!source) return;
+
+            const todayStr = getLocalDateStr();
+
+            // 深拷貝分類與項目（保留自訂清單項目，並把勾選狀態全部重置為 false）
+            const clonedChecklist = (source.checklist || []).map(cat => ({
+                category: cat.category,
+                items: (cat.items || []).map(item => ({
+                    text: item.text,
+                    checked: false
+                }))
+            }));
+
+            const newTravel = {
+                id: 'travel_' + Date.now(),
+                name: `${source.name} (複製)`,
+                startDate: todayStr,
+                endDate: todayStr,
+                type: source.type || 'domestic',
+                photos: [],
+                notes: '',
+                checklist: clonedChecklist
+            };
+
+            state.travels.push(newTravel);
+            saveState();
+
+            // 跳進新建立的旅程，並自動展開編輯表單方便修改名稱與日期
+            activeTravelId = newTravel.id;
+            isEditingTravelMeta = true;
+            isEditingTravelNotes = false;
+            showToast('📋 已複製準備清單！請直接修改新旅程名稱與日期');
+            router.navigate('travel_detail');
         }
 
         function toggleEditTravelNotes() {
